@@ -213,9 +213,9 @@ public class Sefaz4jNFSeTest {
     }
 
     /**
-     * Produção até 30/11/2026 (NT 004): {@code emitir} rebaixa o DOM antes de assinar — sai sem
-     * {@code finNFSe} e com {@code vDedRed/vDR} no lugar de {@code vAjusteBC/vAjusteBCISSQN} — e
-     * valida contra a XSD da NT 004.
+     * Produção antes da virada (NT 004): {@code emitir} rebaixa o DOM antes de assinar — sai sem
+     * {@code finNFSe}, sem o {@code indDest} da raiz (sem IBSCBS não há onde pô-lo) e com
+     * {@code vDedRed/vDR} no lugar de {@code vAjusteBC/vAjusteBCISSQN} — e valida contra a XSD da NT 004.
      */
     @Test
     public void emitirNoLeiauteNT004TransmiteDpsRebaixada() {
@@ -231,6 +231,7 @@ public class Sefaz4jNFSeTest {
         String xml = dpsTransmitida.toString();
         assertFalse(xml, xml.contains("finNFSe"));
         assertFalse(xml, xml.contains("AjusteBC"));
+        assertFalse(xml, xml.contains("indDest"));
         assertTrue(xml, xml.contains("<vDedRed><vDR>10.00</vDR></vDedRed>"));
     }
 
@@ -247,6 +248,7 @@ public class Sefaz4jNFSeTest {
         assertTrue(resultado.isOk());
         String xml = dpsTransmitida.toString();
         assertTrue(xml, xml.contains("<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>"));
+        assertTrue(xml, xml.contains("</prest><indDest>0</indDest><serv>"));
         assertTrue(xml, xml.contains("<vAjusteBC><vAjusteBCISSQN>10.00</vAjusteBCISSQN></vAjusteBC>"));
     }
 
@@ -267,9 +269,24 @@ public class Sefaz4jNFSeTest {
         StringBuilder dpsTransmitida = capturarDpsTransmitida("/nfse-xml-nt004");
         nt004.setUrlOverride("https://localhost:" + servidor.getAddress().getPort() + "/nfse-xml-nt004");
         ResultadoEmissao resultado = Sefaz4jNFSe.enviarXmlAssinado(nt004,
-            xmlDpsAssinadoValido().replace("<finNFSe>0</finNFSe>", ""));
+            xmlDpsAssinadoValido().replace("<finNFSe>0</finNFSe>", "").replace("<indDest>0</indDest>", ""));
         assertTrue(resultado.isOk());
         assertFalse(dpsTransmitida.toString().isEmpty());
+    }
+
+    /** Release 2 da NT 009: {@code infDPS/indDest} é obrigatório na raiz, mesmo sem IBSCBS. */
+    @Test
+    public void leiauteNT009ExigeIndDestNaRaiz() {
+        Sefaz4jConfig nt009 = new Sefaz4jConfig(Ambiente.HOMOLOGACAO, pfxBytes, "teste123")
+            .setLeiaute(LeiauteNFSe.NT009)
+            .setUrlOverride("https://localhost:" + servidor.getAddress().getPort() + "/nao-deve-ser-chamado");
+
+        try {
+            Sefaz4jNFSe.enviarXmlAssinado(nt009, xmlDpsAssinadoValido().replace("<indDest>0</indDest>", ""));
+            fail("indDest é obrigatório no Release 2 da NT 009");
+        } catch (ValidacaoXsdException e) {
+            assertTrue(String.join("\n", e.getViolacoes()), String.join("\n", e.getViolacoes()).contains("indDest"));
+        }
     }
 
     private StringBuilder capturarDpsTransmitida(String caminho) {
@@ -331,6 +348,7 @@ public class Sefaz4jNFSeTest {
         regTrib.setRegEspTrib("0");
         prest.setRegTrib(regTrib);
         infDPS.setPrest(prest);
+        infDPS.setIndDest("0");
 
         TCServ serv = new TCServ();
         TCLocPrest locPrest = new TCLocPrest();
@@ -853,6 +871,7 @@ public class Sefaz4jNFSeTest {
             "<CNPJ>12345678000195</CNPJ>" +
             "<regTrib><opSimpNac>1</opSimpNac><regEspTrib>0</regEspTrib></regTrib>" +
             "</prest>" +
+            "<indDest>0</indDest>" +
             "<serv>" +
             "<locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest>" +
             "<cServ><cTribNac>010101</cTribNac><xDescServ>Servico de teste</xDescServ></cServ>" +

@@ -176,14 +176,18 @@ both request and response (see `net.accellog.sefaz4j.nfse.webservice.PayloadComp
 - **Two DPS layouts during the NT 009 transition.** The bundled `schemas/nfse/*.xsd` and the JAXB model
   are the NT 009 v1.01 layout (ACBr's `PadraoNacional/1.01/Homologacao`): `infDPS/finNFSe` is mandatory
   (only `0`), and `valores/vDedRed`/`vDR`/`pDR` became `vAjusteBC`/`vAjusteBCISSQN`/`pAjusteBCISSQN`.
-  The SEFIN Nacional production keeps the NT 004 v2.0 layout until 30/11/2026 (`schemas/nfse/nt004/`,
-  ACBr's `Producao`; produção restrita is already on NT 009). `LeiauteNFSe.vigente(ambiente, instant)`
-  picks NT 004 only for PRODUCAO before 2026-12-01T00:00 America/Sao_Paulo; `Sefaz4jConfig.setLeiaute`
-  pins one. For NT 004, `nfse.xml.DpsLeiauteNT004` removes `finNFSe` and renames `vAjusteBC` back before
-  signing (`documentos` has no NT 004 equivalent and is refused); anything else NT 009-only is caught by
-  the NT 004 XSD. The wrong layout is answered with E1235 "Falha no esquema XML do DF-e" (confirmed in
-  produção restrita, 2026-11-18). After 01/12/2026 the NT 004 branch and `nt004/` can be removed. The
-  event XSDs (`tiposEventos`, `pedRegEvento`) are identical in both layouts.
+  The production endpoints in `Sefaz4jNFSe` (`URL_PRODUCAO`, `URL_DPS_PRODUCAO`) keep the NT 004 v2.0
+  layout (`schemas/nfse/nt004/`, ACBr's `Producao`); produção restrita is on NT 009. **Production does
+  not switch by date**: NT 009 went live on 07/12/2026 as layout "versão 1.02" on *new* Sefin/ADN
+  endpoints, while the current ones stay NT 004-only for a transition with no end date yet (gov.br/nfse,
+  04/12/2026; ACBr switched and reverted the same day, r49588–r49591). So `LeiauteNFSe.vigente(ambiente)`
+  is NT 004 for PRODUCAO and NT 009 otherwise; `Sefaz4jConfig.setLeiaute` pins one. Supporting 1.02 in
+  production needs its XSD package, `versao`, and endpoints — not a date. For NT 004,
+  `nfse.xml.DpsLeiauteNT004` removes `finNFSe`, moves `indDest`/`dest` back into `IBSCBS` (or drops
+  them) and renames `vAjusteBC` back before signing (`documentos` has no NT 004 equivalent and is
+  refused); anything else NT 009-only is caught by the NT 004 XSD. The wrong layout is answered with
+  E1235 "Falha no esquema XML do DF-e" (confirmed in produção restrita, 2026-11-18). The event XSDs
+  (`tiposEventos`, `pedRegEvento`) are identical in both layouts.
 - **Three distinct, non-interchangeable identifiers:**
   1. `infDPS/@Id` — the DPS's own Id, computed locally by `net.accellog.sefaz4j.nfse.chave.DpsIdCalculator`
      when absent: `"DPS" + cLocEmi(7) + tipoInscricaoFederal(1) + inscricaoFederal(14) + serie(5) +

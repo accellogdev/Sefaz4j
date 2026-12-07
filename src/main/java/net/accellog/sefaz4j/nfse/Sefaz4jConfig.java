@@ -3,7 +3,6 @@ package net.accellog.sefaz4j.nfse;
 import net.accellog.sefaz4j.endpoints.Ambiente;
 
 import java.time.Duration;
-import java.time.Instant;
 
 public final class Sefaz4jConfig {
     private final Ambiente ambiente;
@@ -50,14 +49,14 @@ public final class Sefaz4jConfig {
     }
 
     /**
-     * Leiaute da DPS: o fixado por {@link #setLeiaute}, ou, sem ele, o vigente agora no ambiente
-     * ({@link LeiauteNFSe#vigente}).
+     * Leiaute da DPS: o fixado por {@link #setLeiaute}, ou, sem ele, o que os endpoints do ambiente aceitam
+     * ({@link LeiauteNFSe#vigente}: NT 004 em produção, NT 009 na produção restrita).
      */
     public LeiauteNFSe getLeiaute() {
-        return leiaute != null ? leiaute : LeiauteNFSe.vigente(ambiente, Instant.now());
+        return leiaute != null ? leiaute : LeiauteNFSe.vigente(ambiente);
     }
 
-    /** Fixa o leiaute da DPS em vez de escolhê-lo pela data; {@code null} volta à escolha automática. */
+    /** Fixa o leiaute da DPS em vez de escolhê-lo pelo ambiente; {@code null} volta à escolha automática. */
     public Sefaz4jConfig setLeiaute(LeiauteNFSe leiaute) {
         this.leiaute = leiaute;
         return this;

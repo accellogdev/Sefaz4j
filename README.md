@@ -422,10 +422,13 @@ if (resultado.isOk()) {
 Se o XML já vier assinado por outro processo, pule direto para validação+transmissão com
 `Sefaz4jNFSe.enviarXmlAssinado(config, xmlAssinado)`.
 
-O modelo `TCDPS` segue o leiaute da **NT 009 v1.01** (`infDPS/finNFSe` obrigatório, `valores/vAjusteBC`
-no lugar de `vDedRed`). O SEFIN Nacional de produção só passa a aceitá-lo em **01/12/2026**; até lá,
-`emitir` em `Ambiente.PRODUCAO` rebaixa a DPS para o leiaute da NT 004 antes de assinar
-(`LeiauteNFSe.vigente`). Para fixar um leiaute, use `config.setLeiaute(LeiauteNFSe.NT004)` ou `NT009`.
+O modelo `TCDPS` segue o leiaute da **NT 009 v1.01, Release 2** (`infDPS/finNFSe` e `infDPS/indDest`
+obrigatórios — `indDest`/`dest` saíram do `IBSCBS` para a raiz —, `valores/vAjusteBC` no lugar de
+`vDedRed`). A produção restrita o aceita, mas em produção a NT 009 entrou em 07/12/2026 como leiaute
+"versão 1.02", em **endpoints novos** do Sefin/ADN; os endpoints de produção atuais seguem só com a NT 004
+durante a convivência. Por isso `emitir` em `Ambiente.PRODUCAO` sempre rebaixa a DPS para o leiaute da
+NT 004 antes de assinar (`LeiauteNFSe.vigente`). O leiaute 1.02 e seus endpoints ainda não estão no
+Sefaz4j; para fixar um leiaute, use `config.setLeiaute(LeiauteNFSe.NT004)` ou `NT009`.
 
 Diferente de NFe/CTe/MDFe, os resultados da NFS-e expõem `getMensagem()` em vez de `getXMotivo()`
 (mesmo nome do campo na resposta JSON do ADN); as mesmas 3 exceções técnicas

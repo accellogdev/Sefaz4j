@@ -48,6 +48,15 @@ public class Sefaz4jConfigTest {
     }
 
     @Test
+    public void producaoSemOverrideFicaNaNT004() {
+        Sefaz4jConfig config = new Sefaz4jConfig(Ambiente.PRODUCAO, new byte[0], "senha");
+        assertEquals(LeiauteNFSe.NT004, config.getLeiaute());
+
+        config.setLeiaute(LeiauteNFSe.NT009);
+        assertEquals(LeiauteNFSe.NT009, config.getLeiaute());
+    }
+
+    @Test
     public void setTimeoutEhFluenteEEfetivo() {
         Sefaz4jConfig config = new Sefaz4jConfig(Ambiente.HOMOLOGACAO, new byte[0], "senha");
 

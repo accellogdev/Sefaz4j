@@ -9,12 +9,15 @@ import java.util.List;
 
 /**
  * Rebaixa o DOM de uma DPS montada com o modelo da NT 009 v1.01 para o leiaute da NT 004 v2.0,
- * o que o SEFIN Nacional de produção aceita até 30/11/2026.
+ * o que os endpoints atuais de produção do SEFIN Nacional aceitam ({@link net.accellog.sefaz4j.nfse.LeiauteNFSe}).
  *
  * <p>Cobre as diferenças que uma DPS sem IBSCBS pode ter (as mesmas que o ACBr condiciona a
  * {@code FpVersaoNT} em {@code PadraoNacional.GravarXml}):</p>
  * <ul>
  *   <li>{@code infDPS/finNFSe} não existe na NT 004 — é removido;</li>
+ *   <li>{@code infDPS/indDest} e {@code infDPS/dest} (raiz da DPS desde o Release 2 da NT 009) ficavam
+ *       dentro de {@code IBSCBS}, logo antes de {@code imovel}/{@code valores} — voltam para lá, ou são
+ *       removidos quando a DPS não tem {@code IBSCBS};</li>
  *   <li>{@code valores/vAjusteBC} era {@code vDedRed}, com {@code pAjusteBCISSQN}/{@code vAjusteBCISSQN}
  *       no lugar de {@code pDR}/{@code vDR}. Os {@code documentos} de ajuste têm outra estrutura
  *       ({@code docDedRed}) e não são convertidos.</li>
@@ -40,6 +43,8 @@ public final class DpsLeiauteNT004 {
             infDPS.removeChild(finNFSe);
         }
 
+        moverDestinatarioParaIbsCbs(infDPS);
+
         Element valores = filho(infDPS, "valores");
         Element vAjusteBC = valores == null ? null : filho(valores, "vAjusteBC");
         if (vAjusteBC == null) {
@@ -57,6 +62,38 @@ public final class DpsLeiauteNT004 {
             }
         }
         renomear(documento, vAjusteBC, "vDedRed");
+    }
+
+    private static void moverDestinatarioParaIbsCbs(Element infDPS) {
+        Element indDest = filho(infDPS, "indDest");
+        Element dest = filho(infDPS, "dest");
+        Element ibsCbs = filho(infDPS, "IBSCBS");
+        if (ibsCbs == null) {
+            if (indDest != null) {
+                infDPS.removeChild(indDest);
+            }
+            if (dest != null) {
+                infDPS.removeChild(dest);
+            }
+            return;
+        }
+
+        // Na NT 004 a sequência do IBSCBS é ..., tpEnteGov, indDest, dest, imovel, valores.
+        Element antes = null;
+        for (Element filho : filhos(ibsCbs)) {
+            String nome = filho.getLocalName();
+            if ("imovel".equals(nome) || "bensMoveis".equals(nome) || "condominios".equals(nome)
+                    || "valores".equals(nome)) {
+                antes = filho;
+                break;
+            }
+        }
+        if (indDest != null) {
+            ibsCbs.insertBefore(infDPS.removeChild(indDest), antes);
+        }
+        if (dest != null) {
+            ibsCbs.insertBefore(infDPS.removeChild(dest), antes);
+        }
     }
 
     private static void renomear(Document documento, Element elemento, String nomeLocal) {
