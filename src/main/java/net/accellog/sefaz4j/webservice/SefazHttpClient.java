@@ -3,6 +3,7 @@ package net.accellog.sefaz4j.webservice;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import javax.net.ssl.CertPathTrustManagerParameters;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
@@ -18,12 +19,18 @@ import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.security.KeyStore;
 import java.security.MessageDigest;
+import java.security.cert.CertStore;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
+import java.security.cert.CollectionCertStoreParameters;
+import java.security.cert.PKIXBuilderParameters;
+import java.security.cert.X509CertSelector;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
@@ -88,18 +95,63 @@ public final class SefazHttpClient {
                 }
             }
 
-            CertificateFactory certFactory = CertificateFactory.getInstance("X.509");
-            try (InputStream in = SefazHttpClient.class.getResourceAsStream("/certs/icp-brasil-raiz-v10.pem")) {
-                Certificate raizIcpBrasil = certFactory.generateCertificate(in);
-                trustStore.setCertificateEntry("icp-brasil-raiz-v10", raizIcpBrasil);
-            }
+            trustStore.setCertificateEntry("icp-brasil-raiz-v10", lerCertificadoDoClasspath("/certs/icp-brasil-raiz-v10.pem"));
 
-            TrustManagerFactory tmfCombinado = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            tmfCombinado.init(trustStore);
-
-            trustManagersComIcpBrasil = tmfCombinado.getTrustManagers();
+            trustManagersComIcpBrasil = criarTrustManagers(trustStore, INTERMEDIARIOS_CONHECIDOS.stream()
+                .map(SefazHttpClient::lerCertificadoDoClasspath)
+                .toList());
             return trustManagersComIcpBrasil;
         }
+    }
+
+    // Intermediários de servidores da SEFAZ que não vêm no handshake TLS. Caso real:
+    // hom1.nfe.fazenda.gov.br e hom1.cte.fazenda.gov.br (Ambiente Nacional, homologação) mandam
+    // SÓ o certificado folha, emitido pela "AC SERPRO AR46 OV TLS CA 2025" sob a GlobalSign
+    // Root R46 (que já está no cacerts do JDK). Navegador busca o intermediário que falta pela
+    // URL do AIA; o Java não (no JDK 25 isso exige com.sun.security.enableAIAcaIssuers E
+    // com.sun.security.allowedAIALocations, propriedades globais da JVM lidas uma vez só), e a
+    // conexão falhava com "PKIX path building failed". Os servidores de produção (www1.*) mandam
+    // a cadeia completa. Estes certificados NÃO são âncoras de confiança: só ficam disponíveis
+    // para montar o caminho até uma raiz que já seja confiável (ver criarTrustManagers).
+    // O SERPRO vale até 15/10/2030; se o servidor trocar de AC, acrescente o novo intermediário aqui.
+    private static final List<String> INTERMEDIARIOS_CONHECIDOS = List.of(
+        "/certs/ac-serpro-ar46-ov-tls-ca-2025.pem"
+    );
+
+    private static X509Certificate lerCertificadoDoClasspath(String recurso) {
+        try (InputStream in = SefazHttpClient.class.getResourceAsStream(recurso)) {
+            if (in == null) {
+                throw new IllegalStateException("Certificado " + recurso + " não encontrado no classpath");
+            }
+            return (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(in);
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("Falha ao ler o certificado " + recurso + " do classpath", e);
+        }
+    }
+
+    /**
+     * TrustManagers que confiam nas âncoras de {@code ancoras} e, ao montar o caminho de
+     * certificação do servidor, podem usar {@code intermediarios} para completar uma cadeia que o
+     * servidor mandou incompleta. Os intermediários não viram âncoras: a cadeia ainda tem que
+     * terminar numa das âncoras.
+     *
+     * <p>Revogação fica desligada, igual ao {@code TrustManagerFactory.init(KeyStore)} padrão do
+     * JSSE ({@code com.sun.net.ssl.checkRevocation=false}) usado antes desta mudança —
+     * {@code PKIXBuilderParameters} liga por padrão, e isso faria cada handshake depender de
+     * CRL/OCSP.</p>
+     */
+    static TrustManager[] criarTrustManagers(KeyStore ancoras, Collection<X509Certificate> intermediarios) throws Exception {
+        PKIXBuilderParameters parametros = new PKIXBuilderParameters(ancoras, new X509CertSelector());
+        parametros.setRevocationEnabled(false);
+        if (!intermediarios.isEmpty()) {
+            parametros.addCertStore(CertStore.getInstance("Collection", new CollectionCertStoreParameters(intermediarios)));
+        }
+
+        TrustManagerFactory tmf = TrustManagerFactory.getInstance("PKIX");
+        tmf.init(new CertPathTrustManagerParameters(parametros));
+        return tmf.getTrustManagers();
     }
 
     public static String postar(
