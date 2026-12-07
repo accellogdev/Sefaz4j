@@ -589,7 +589,10 @@ ficam na raiz e são compartilhadas pelos quatro documentos (NFS-e é a exceçã
   `mdfe_v3.00.xsd`, conforme o documento)
 - `webservice` — cliente HTTP com TLS mútuo e parsing da resposta, compartilhados (inclui a
   compressão gzip+Base64 da recepção síncrona de CTe/MDFe e a complementação automática da cadeia
-  de certificados, via AIA, quando o PFX traz só o certificado final); a montagem do envelope SOAP
+  de certificados, via AIA, quando o PFX traz só o certificado final; do lado do servidor, confia
+  na raiz ICP-Brasil v10 e completa a cadeia de servidores que mandam só o certificado final, como
+  `hom1.nfe.fazenda.gov.br`/`hom1.cte.fazenda.gov.br`, com o intermediário "AC SERPRO AR46 OV TLS
+  CA 2025" empacotado em `certs/`); a montagem do envelope SOAP
   e o polling (NFe; no MDFe só como contingência) ficam em
   `nfe.webservice`/`cte.webservice`/`mdfe.webservice`
 - `endpoints` — resolução de URL por UF/Ambiente/Serviço (`nfe-servicos.ini`/`cte-servicos.ini`/

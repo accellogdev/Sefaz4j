@@ -449,6 +449,17 @@ Same rule as ACBr's `FormaEmissao` (`ACBrNFe.LerServicoDeParams`, `TACBrCTe.GetU
   `CadeiaCertificadoCompleta`: when a client's PFX contains only the leaf certificate, `SefazHttpClient`
   downloads the missing intermediate CAs via the certificate's AIA extension before building the
   `KeyManager`. Without them, SEFAZ's IIS rejects the TLS handshake with "403 Forbidden".
+  The *server* side has its own trust setup (`trustManagersComIcpBrasil()` → `criarTrustManagers()`): JDK cacerts +
+  the bundled ICP-Brasil root (`certs/icp-brasil-raiz-v10.pem`) as anchors, plus `INTERMEDIARIOS_CONHECIDOS`
+  (`certs/ac-serpro-ar46-ov-tls-ca-2025.pem`) offered only as path-building material — **not** anchors. That
+  intermediate exists because `hom1.nfe.fazenda.gov.br`/`hom1.cte.fazenda.gov.br` send only their leaf
+  certificate (issuer "AC SERPRO AR46 OV TLS CA 2025" → GlobalSign Root R46), which made every homologação call
+  fail with "PKIX path building failed" (the `www1.*` production hosts send the full chain). Java does not fetch
+  a missing server intermediate via AIA unless both `com.sun.security.enableAIAcaIssuers` and (JDK 25)
+  `com.sun.security.allowedAIALocations` are set JVM-wide, so bundling it is the deterministic fix. If a SEFAZ
+  server starts failing with PKIX after a certificate renewal, check its chain with
+  `openssl s_client -showcerts` and add the new intermediate to that list. Revocation checking stays off
+  (same as the JSSE default the code used before).
 - `net.accellog.sefaz4j.nfe.webservice` — `SoapEnvelopeBuilder`, `ReciboPoller` (polls `NFeRetAutorizacao4` while `cStat == 103`);
   NFe-specific, not shared.
 - `net.accellog.sefaz4j.cte.webservice` — `SoapEnvelopeBuilder` with `envelopeRecepcaoSinc(String)`/
