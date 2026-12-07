@@ -9,7 +9,7 @@ import java.util.List;
 
 /**
  * Rebaixa o DOM de uma DPS montada com o modelo da NT 009 v1.01 para o leiaute da NT 004 v2.0,
- * o que o SEFIN Nacional de produção aceita até a virada ({@link net.accellog.sefaz4j.nfse.LeiauteNFSe}).
+ * o que os endpoints atuais de produção do SEFIN Nacional aceitam ({@link net.accellog.sefaz4j.nfse.LeiauteNFSe}).
  *
  * <p>Cobre as diferenças que uma DPS sem IBSCBS pode ter (as mesmas que o ACBr condiciona a
  * {@code FpVersaoNT} em {@code PadraoNacional.GravarXml}):</p>

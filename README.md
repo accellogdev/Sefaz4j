@@ -424,10 +424,11 @@ Se o XML já vier assinado por outro processo, pule direto para validação+tran
 
 O modelo `TCDPS` segue o leiaute da **NT 009 v1.01, Release 2** (`infDPS/finNFSe` e `infDPS/indDest`
 obrigatórios — `indDest`/`dest` saíram do `IBSCBS` para a raiz —, `valores/vAjusteBC` no lugar de
-`vDedRed`). O SEFIN Nacional de produção só passa a aceitá-lo em **07/12/2026** (cronograma de 27/11/2026;
-antes era 01/12); até lá, `emitir` em `Ambiente.PRODUCAO` rebaixa a DPS para o leiaute da NT 004 antes de
-assinar (`LeiauteNFSe.vigente`). Se o cronograma mudar de novo, `config.setInicioNt009Producao(instante)`
-troca a data da virada; para fixar um leiaute, use `config.setLeiaute(LeiauteNFSe.NT004)` ou `NT009`.
+`vDedRed`). A produção restrita o aceita, mas em produção a NT 009 entrou em 07/12/2026 como leiaute
+"versão 1.02", em **endpoints novos** do Sefin/ADN; os endpoints de produção atuais seguem só com a NT 004
+durante a convivência. Por isso `emitir` em `Ambiente.PRODUCAO` sempre rebaixa a DPS para o leiaute da
+NT 004 antes de assinar (`LeiauteNFSe.vigente`). O leiaute 1.02 e seus endpoints ainda não estão no
+Sefaz4j; para fixar um leiaute, use `config.setLeiaute(LeiauteNFSe.NT004)` ou `NT009`.
 
 Diferente de NFe/CTe/MDFe, os resultados da NFS-e expõem `getMensagem()` em vez de `getXMotivo()`
 (mesmo nome do campo na resposta JSON do ADN); as mesmas 3 exceções técnicas
