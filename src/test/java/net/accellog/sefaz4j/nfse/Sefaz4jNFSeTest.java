@@ -233,6 +233,25 @@ public class Sefaz4jNFSeTest {
         assertFalse(xml, xml.contains("AjusteBC"));
         assertFalse(xml, xml.contains("indDest"));
         assertTrue(xml, xml.contains("<vDedRed><vDR>10.00</vDR></vDedRed>"));
+        assertTrue(xml, xml.contains("versao=\"1.01\""));
+    }
+
+    /**
+     * Release 3 da NT 009 (produção restrita desde 07/12/2026): só {@code versao="1.02"} é aceita
+     * (com 1.01, E1235). A versão é do leiaute, não do chamador: um {@code TCDPS} com 1.01 sai 1.02.
+     */
+    @Test
+    public void emitirNoLeiauteNT009TransmiteAVersaoDoLeiaute() {
+        StringBuilder dpsTransmitida = capturarDpsTransmitida("/nfse-nt009-versao");
+
+        Sefaz4jConfig config = new Sefaz4jConfig(Ambiente.HOMOLOGACAO, pfxBytes, "teste123")
+            .setUrlOverride("https://localhost:" + servidor.getAddress().getPort() + "/nfse-nt009-versao");
+        TCDPS dps = montarDpsMinimaValida();
+        dps.setVersao("1.01");
+
+        assertTrue(Sefaz4jNFSe.emitir(config, dps).isOk());
+        String xml = dpsTransmitida.toString();
+        assertTrue(xml, xml.contains("versao=\"1.02\""));
     }
 
     @Test
@@ -269,7 +288,7 @@ public class Sefaz4jNFSeTest {
         StringBuilder dpsTransmitida = capturarDpsTransmitida("/nfse-xml-nt004");
         nt004.setUrlOverride("https://localhost:" + servidor.getAddress().getPort() + "/nfse-xml-nt004");
         ResultadoEmissao resultado = Sefaz4jNFSe.enviarXmlAssinado(nt004,
-            xmlDpsAssinadoValido().replace("<finNFSe>0</finNFSe>", "").replace("<indDest>0</indDest>", ""));
+            xmlDpsAssinadoValido().replace("versao=\"1.02\"", "versao=\"1.01\"").replace("<finNFSe>0</finNFSe>", "").replace("<indDest>0</indDest>", ""));
         assertTrue(resultado.isOk());
         assertFalse(dpsTransmitida.toString().isEmpty());
     }
@@ -328,7 +347,7 @@ public class Sefaz4jNFSeTest {
         ObjectFactory fabrica = new ObjectFactory();
 
         TCDPS dps = fabrica.createTCDPS();
-        dps.setVersao("1.01");
+        dps.setVersao("1.02");
 
         TCInfDPS infDPS = fabrica.createTCInfDPS();
         infDPS.setTpAmb("2");
@@ -571,6 +590,51 @@ public class Sefaz4jNFSeTest {
         assertTrue("o infPedReg deve ter sido assinado", xmlEnviado.contains("SignatureValue"));
         assertTrue("a assinatura deve referenciar o Id do infPedReg",
             xmlEnviado.contains("URI=\"#PRE" + CHAVE_ACESSO_EVENTO + "101101\""));
+        assertTrue(xmlEnviado, xmlEnviado.contains("versao=\"1.02\""));
+    }
+
+    /**
+     * Release 3 da NT 009: a chave da NFS-e ganha 4 caracteres alfanuméricos antes do DV, e o
+     * pedido de evento sai e é validado no leiaute 1.02. No leiaute 1.01 o {@code TSIdPedRegEvt}
+     * só aceitava dígitos ali e o cancelamento era barrado localmente.
+     */
+    @Test
+    public void cancelarChaveAlfanumericaDoRelease3() throws Exception {
+        String chaveAlfanumerica = "35503081" + "2" + "12345678000195" + "1000000000001" + "2512" + "00001" + "A7K2" + "0";
+        String xmlEnviado = cancelarCapturando(new Sefaz4jConfig(Ambiente.HOMOLOGACAO, pfxBytes, "teste123"),
+            "/nfse-cancelar-alfa", chaveAlfanumerica);
+
+        assertTrue(xmlEnviado, xmlEnviado.contains("Id=\"PRE" + chaveAlfanumerica + "101101\""));
+        assertTrue(xmlEnviado, xmlEnviado.contains("versao=\"1.02\""));
+    }
+
+    /** Os endpoints atuais de produção seguem na NT 004: pedido de evento 1.01. */
+    @Test
+    public void cancelarEmProducaoUsaOPedidoDeEventoDaNT004() throws Exception {
+        String xmlEnviado = cancelarCapturando(new Sefaz4jConfig(Ambiente.PRODUCAO, pfxBytes, "teste123"),
+            "/nfse-cancelar-nt004", CHAVE_ACESSO_EVENTO);
+
+        assertTrue(xmlEnviado, xmlEnviado.contains("versao=\"1.01\""));
+        assertTrue(xmlEnviado, xmlEnviado.contains("<tpAmb>1</tpAmb>"));
+    }
+
+    private String cancelarCapturando(Sefaz4jConfig config, String caminho, String chave) throws Exception {
+        String[] xmlRecebido = new String[1];
+        servidor.createContext(caminho, exchange -> {
+            String corpoRequisicao = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            xmlRecebido[0] = xmlDoCampoGZipB64(corpoRequisicao, "pedidoRegistroEventoXmlGZipB64");
+            String corpoJson = "{\"eventoXmlGZipB64\":\"" + net.accellog.sefaz4j.nfse.webservice.PayloadCompactado
+                .comprimirECodificar("<evento xmlns=\"http://www.sped.fazenda.gov.br/nfse\"/>") + "\"}";
+            byte[] resposta = corpoJson.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, resposta.length);
+            exchange.getResponseBody().write(resposta);
+            exchange.close();
+        });
+        config.setUrlOverride("https://localhost:" + servidor.getAddress().getPort() + caminho);
+
+        assertTrue(Sefaz4jNFSe.cancelar(config, chave, CNPJ_AUTOR, 1, X_MOTIVO_VALIDO).isOk());
+        return xmlRecebido[0];
     }
 
     /**
@@ -856,7 +920,7 @@ public class Sefaz4jNFSeTest {
      * assinatura, só valida contra o XSD e transmite.
      */
     private static String xmlDpsAssinadoValido() {
-        return "<DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.01\">" +
+        return "<DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.02\">" +
             "<infDPS Id=\"DPS3550308212345678000195" + "00001" + "100000000000123\">" +
             "<tpAmb>2</tpAmb>" +
             "<dhEmi>2025-08-12T10:00:00-03:00</dhEmi>" +

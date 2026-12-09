@@ -175,7 +175,7 @@
 						<configuration>
 							<schemaDirectory>src/main/resources/schemas/nfse</schemaDirectory>
 							<schemaIncludes>
-								<schemaInclude>DPS_v1.01.xsd</schemaInclude>
+								<schemaInclude>DPS_v1.02.xsd</schemaInclude>
 							</schemaIncludes>
 							<generatePackage>net.accellog.sefaz4j.nfse.model</generatePackage>
 							<generateDirectory>${project.build.directory}/generated-sources/xjc-nfse</generateDirectory>
