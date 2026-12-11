@@ -192,8 +192,12 @@ public final class Sefaz4jCTe {
                 .append("<grupoAlterado>").append(escaparTextoXml(correcao.getGrupoAlterado())).append("</grupoAlterado>")
                 .append("<campoAlterado>").append(escaparTextoXml(correcao.getCampoAlterado())).append("</campoAlterado>")
                 .append("<valorAlterado>").append(escaparTextoXml(correcao.getValorAlterado())).append("</valorAlterado>");
-            if (correcao.getNroItemAlterado() != null) {
-                infCorrecoesXml.append("<nroItemAlterado>").append(correcao.getNroItemAlterado()).append("</nroItemAlterado>");
+            // Dois dígitos, como o ACBr (tcInt de tamanho mínimo 2): "1" passa no XSD (0?[1-9]), mas a
+            // SEFAZ rejeita com 522 "Preencher com valor numerico (01 - 99)". Zero é omitido, também
+            // como o ACBr — "0"/"00" não passam no XSD.
+            Integer nroItemAlterado = correcao.getNroItemAlterado();
+            if (nroItemAlterado != null && nroItemAlterado != 0) {
+                infCorrecoesXml.append("<nroItemAlterado>").append(String.format("%02d", nroItemAlterado)).append("</nroItemAlterado>");
             }
             infCorrecoesXml.append("</infCorrecao>");
         }
