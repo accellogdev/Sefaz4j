@@ -681,6 +681,52 @@ public class Sefaz4jCTeTest {
         assertEquals("135250000000004", resultado.getNProt());
     }
 
+    /**
+     * A SEFAZ rejeita {@code <nroItemAlterado>1</nroItemAlterado>} com 522 ("Nro Item Alterado
+     * invalido. Preencher com valor numerico (01 - 99)"), embora o XSD aceite {@code 0?[1-9]}. O ACBr
+     * grava o campo como tcInt de tamanho mínimo 2 (zero à esquerda) e o omite quando é 0.
+     */
+    @Test
+    public void corrigirCartaDeCorrecaoGravaNroItemAlteradoComDoisDigitosEOmiteZero() {
+        AtomicReference<String> corpoCapturado = new AtomicReference<>();
+        servidor.createContext("/evento-cce-nroitem", exchange -> {
+            corpoCapturado.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] resposta = ("<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">" +
+                "<soap:Body><cteResultMsg xmlns=\"http://www.portalfiscal.inf.br/cte/wsdl/CTeRecepcaoEventoV4\">" +
+                "<retEventoCTe xmlns=\"http://www.portalfiscal.inf.br/cte\" versao=\"4.00\"><infEvento>" +
+                "<tpAmb>2</tpAmb><verAplic>SP_1.0.0</verAplic><cOrgao>35</cOrgao>" +
+                "<cStat>135</cStat><xMotivo>Evento registrado e vinculado ao CT-e</xMotivo>" +
+                "<chCTe>35250812345678000195570010000001231123456789</chCTe>" +
+                "<tpEvento>110110</tpEvento><xEvento>Carta de Correção</xEvento><nSeqEvento>1</nSeqEvento>" +
+                "<dhRegEvento>2025-08-12T10:14:00-03:00</dhRegEvento>" +
+                "<nProt>135250000000005</nProt>" +
+                "</infEvento></retEventoCTe>" +
+                "</cteResultMsg></soap:Body></soap:Envelope>").getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, resposta.length);
+            exchange.getResponseBody().write(resposta);
+            exchange.close();
+        });
+
+        Sefaz4jConfig config = new Sefaz4jConfig(UF.SP, Ambiente.PRODUCAO, pfxBytes, "teste123");
+        config.setUrlRecepcaoEventoOverride("https://localhost:" + servidor.getAddress().getPort() + "/evento-cce-nroitem");
+
+        ResultadoEvento resultado = Sefaz4jCTe.corrigirCartaDeCorrecao(
+            config,
+            "35250812345678000195570010000001231123456789",
+            List.of(
+                new InfCorrecao("compl", "xObs", "Observação corrigida", 1),
+                new InfCorrecao("infNF", "nDoc", "123", 12),
+                new InfCorrecao("ide", "xEmi", "Sem item", 0)
+            )
+        );
+
+        assertTrue(resultado.isOk());
+        String corpo = corpoCapturado.get();
+        assertTrue(corpo, corpo.contains("<valorAlterado>Observação corrigida</valorAlterado><nroItemAlterado>01</nroItemAlterado>"));
+        assertTrue(corpo, corpo.contains("<valorAlterado>123</valorAlterado><nroItemAlterado>12</nroItemAlterado>"));
+        assertTrue(corpo, corpo.contains("<valorAlterado>Sem item</valorAlterado></infCorrecao>"));
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void corrigirCartaDeCorrecaoRejeitaListaVazia() {
         Sefaz4jConfig config = new Sefaz4jConfig(UF.SP, Ambiente.PRODUCAO, pfxBytes, "teste123");

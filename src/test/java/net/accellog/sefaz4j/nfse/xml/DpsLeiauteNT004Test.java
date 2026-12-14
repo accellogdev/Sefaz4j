@@ -54,6 +54,15 @@ public class DpsLeiauteNT004Test {
         assertTrue(xml, xml.contains("<IBSCBS><cIndOp>100301</cIndOp><indDest>0</indDest><valores/></IBSCBS>"));
     }
 
+    /** O modelo é o da NT 009 v1.02; a NT 004 só aceita versao 1.00/1.01. */
+    @Test
+    public void voltaAVersaoParaUmPontoZeroUm() throws Exception {
+        String xml = rebaixar(INICIO.replace("versao=\"1.01\"", "versao=\"1.02\"")
+            + "<serv/><valores/></infDPS></DPS>");
+
+        assertTrue(xml, xml.startsWith("<DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.01\">"));
+    }
+
     private static int contar(String texto, String trecho) {
         return texto.split(java.util.regex.Pattern.quote(trecho), -1).length - 1;
     }

@@ -33,7 +33,6 @@ import java.io.StringWriter;
 public final class Sefaz4jNFSe {
 
     private static final String NFSE_NAMESPACE = "http://www.sped.fazenda.gov.br/nfse";
-    private static final String PED_REG_EVENTO_XSD_RAIZ = "/schemas/nfse/pedRegEvento_v1.01.xsd";
     // Nomes de campo JSON CONFIRMADOS 2026-09-10 contra o código-fonte do ACBr (implementação de
     // referência, testada com sucesso real em Homologação no mesmo dia) —
     // TACBrNFSeProviderPadraoNacional.PrepararArquivoEnvio/TratarRetornoEnviarEvento em
@@ -48,7 +47,7 @@ public final class Sefaz4jNFSe {
     // RSA-SHA256/SHA-256 (ALGORITMO_ASSINATURA/ALGORITMO_DIGEST abaixo, usada só na emissão/infDPS).
     private static final String ALGORITMO_ASSINATURA_EVENTO = XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA1;
     private static final String ALGORITMO_DIGEST_EVENTO = MessageDigestAlgorithm.ALGO_ID_DIGEST_SHA1;
-    // TSMotivo (tiposSimples_v1.01.xsd): minLength=15, maxLength=255.
+    // TSMotivo (tiposSimples_v1.0X.xsd): minLength=15, maxLength=255.
     private static final int TAMANHO_MINIMO_X_MOTIVO = 15;
     private static final int TAMANHO_MAXIMO_X_MOTIVO = 255;
     // Algoritmo de assinatura do infDPS (emitir) — CONFIRMADO por múltiplas NFS-e realmente
@@ -96,11 +95,13 @@ public final class Sefaz4jNFSe {
     /**
      * Monta, assina, valida e transmite a DPS no leiaute {@link Sefaz4jConfig#getLeiaute()}. O
      * {@code TCDPS} segue o modelo da NT 009; no leiaute NT 004 o DOM é rebaixado
-     * ({@link DpsLeiauteNT004}) antes da assinatura.
+     * ({@link DpsLeiauteNT004}) antes da assinatura. O atributo {@code versao} é o do leiaute,
+     * qualquer que seja o que o chamador preencheu.
      */
     public static ResultadoEmissao emitir(Sefaz4jConfig config, TCDPS dps) {
         LeiauteNFSe leiaute = config.getLeiaute();
         Document documento = montarDocumento(dps);
+        documento.getDocumentElement().setAttribute("versao", leiaute.getVersao());
         if (leiaute == LeiauteNFSe.NT004) {
             DpsLeiauteNT004.rebaixar(documento);
         }
@@ -204,13 +205,13 @@ public final class Sefaz4jNFSe {
         String tipoEvento = EventoNFSeXmlBuilder.TIPO_EVENTO_CANCELAMENTO;
 
         String pedRegEventoXml = EventoNFSeXmlBuilder.montarPedRegEvento(
-            tpAmb, cnpjAutor, chaveAcesso, tipoEvento, agora,
+            config.getLeiaute(), tpAmb, cnpjAutor, chaveAcesso, tipoEvento, agora,
             EventoNFSeXmlBuilder.fragmentoCancelamento(String.valueOf(cMotivo), xMotivo)
         );
-        // pedRegEvento é declarado como elemento raiz próprio em pedRegEvento_v1.01.xsd — validado
+        // pedRegEvento é declarado como elemento raiz próprio em pedRegEvento_v1.0X.xsd (o do leiaute da config) — validado
         // isolado antes E depois de assinado (a assinatura só ocupa o slot ds:Signature, minOccurs="0",
         // que TCPedRegEvt já reserva como irmão de infPedReg).
-        ValidadorXsd.validar(pedRegEventoXml, PED_REG_EVENTO_XSD_RAIZ);
+        ValidadorXsd.validar(pedRegEventoXml, config.getLeiaute().getXsdPedRegEvento());
 
         // Assina o pedRegEvento DIRETAMENTE no infPedReg — NÃO envelopa em evento/infEvento.
         // Estrutura E algoritmo CONFIRMADOS 2026-09-10 decodificando o payload real transmitido pelo
@@ -225,7 +226,7 @@ public final class Sefaz4jNFSe {
         AssinadorXml.assinar(documento, config.getPfxBytes(), config.getSenhaPfx(), NFSE_NAMESPACE, "infPedReg", ALGORITMO_ASSINATURA_EVENTO, ALGORITMO_DIGEST_EVENTO, "");
 
         String xmlEventoAssinado = serializarDocumento(documento);
-        ValidadorXsd.validar(xmlEventoAssinado, PED_REG_EVENTO_XSD_RAIZ);
+        ValidadorXsd.validar(xmlEventoAssinado, config.getLeiaute().getXsdPedRegEvento());
 
         return transmitirEvento(config, chaveAcesso, xmlEventoAssinado);
     }
@@ -277,19 +278,19 @@ public final class Sefaz4jNFSe {
         String tipoEvento = EventoNFSeXmlBuilder.TIPO_EVENTO_SUBSTITUICAO;
 
         String pedRegEventoXml = EventoNFSeXmlBuilder.montarPedRegEvento(
-            tpAmb, cnpjAutor, chaveAntiga, tipoEvento, agora,
+            config.getLeiaute(), tpAmb, cnpjAutor, chaveAntiga, tipoEvento, agora,
             EventoNFSeXmlBuilder.fragmentoSubstituicao(subst.getCMotivo(), subst.getXMotivo(), chaveNova)
         );
         // Mesma convenção de cancelar: assina o pedRegEvento diretamente no infPedReg, com
         // RSA-SHA1/SHA1 (ALGORITMO_ASSINATURA_EVENTO), sem envelopar em evento/infEvento — ver o
         // comentário de cancelar() para a evidência real por trás dessa escolha.
-        ValidadorXsd.validar(pedRegEventoXml, PED_REG_EVENTO_XSD_RAIZ);
+        ValidadorXsd.validar(pedRegEventoXml, config.getLeiaute().getXsdPedRegEvento());
 
         Document documento = EventoNFSeXmlBuilder.parsearDocumento(pedRegEventoXml);
         AssinadorXml.assinar(documento, config.getPfxBytes(), config.getSenhaPfx(), NFSE_NAMESPACE, "infPedReg", ALGORITMO_ASSINATURA_EVENTO, ALGORITMO_DIGEST_EVENTO, "");
 
         String xmlEventoAssinado = serializarDocumento(documento);
-        ValidadorXsd.validar(xmlEventoAssinado, PED_REG_EVENTO_XSD_RAIZ);
+        ValidadorXsd.validar(xmlEventoAssinado, config.getLeiaute().getXsdPedRegEvento());
 
         return transmitirEvento(config, chaveAntiga, xmlEventoAssinado);
     }
@@ -319,7 +320,7 @@ public final class Sefaz4jNFSe {
             return new ResultadoEvento(false, resposta.getCodigoErro(), resposta.getMensagemErro(), null);
         }
 
-        // O leiaute de evento (tiposEventos_v1.01.xsd / evento_v1.01.xsd) NÃO tem nenhum campo de
+        // O leiaute de evento (tiposEventos_v1.0X.xsd / evento_v1.0X.xsd) NÃO tem nenhum campo de
         // status: não existe cStat em TCInfEvento nem em TCInfPedReg, e não há um "retEvento" com
         // enumeração de status equivalente ao TStat da NFS-e. Portanto CSTAT_SUCESSO (100/102/103/107,
         // do TStat de TCInfNFSe) NÃO se aplica aqui. O único sinal confiável de rejeição de negócio é

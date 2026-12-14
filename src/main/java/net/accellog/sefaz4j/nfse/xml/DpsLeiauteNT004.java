@@ -1,5 +1,6 @@
 package net.accellog.sefaz4j.nfse.xml;
 
+import net.accellog.sefaz4j.nfse.LeiauteNFSe;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -8,12 +9,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Rebaixa o DOM de uma DPS montada com o modelo da NT 009 v1.01 para o leiaute da NT 004 v2.0,
+ * Rebaixa o DOM de uma DPS montada com o modelo da NT 009 v1.02 para o leiaute da NT 004 v2.0,
  * o que os endpoints atuais de produção do SEFIN Nacional aceitam ({@link net.accellog.sefaz4j.nfse.LeiauteNFSe}).
  *
  * <p>Cobre as diferenças que uma DPS sem IBSCBS pode ter (as mesmas que o ACBr condiciona a
  * {@code FpVersaoNT} em {@code PadraoNacional.GravarXml}):</p>
  * <ul>
+ *   <li>o atributo {@code versao} volta para "1.01" (a NT 004 aceita só 1.00/1.01);</li>
  *   <li>{@code infDPS/finNFSe} não existe na NT 004 — é removido;</li>
  *   <li>{@code infDPS/indDest} e {@code infDPS/dest} (raiz da DPS desde o Release 2 da NT 009) ficavam
  *       dentro de {@code IBSCBS}, logo antes de {@code imovel}/{@code valores} — voltam para lá, ou são
@@ -37,6 +39,7 @@ public final class DpsLeiauteNT004 {
         if (infDPS == null) {
             throw new IllegalArgumentException("DPS sem infDPS");
         }
+        documento.getDocumentElement().setAttribute("versao", LeiauteNFSe.NT004.getVersao());
 
         Element finNFSe = filho(infDPS, "finNFSe");
         if (finNFSe != null) {

@@ -1,5 +1,6 @@
 package net.accellog.sefaz4j.nfse.xml;
 
+import net.accellog.sefaz4j.nfse.LeiauteNFSe;
 import net.accellog.sefaz4j.validacao.ValidadorXsd;
 import org.junit.Test;
 import org.w3c.dom.Document;
@@ -16,36 +17,74 @@ public class EventoNFSeXmlBuilderTest {
     private static final String NFSE_NAMESPACE = "http://www.sped.fazenda.gov.br/nfse";
 
     /**
-     * Chave de acesso de 50 caracteres construída para satisfazer SIMULTANEAMENTE os três padrões
-     * envolvidos: {@code TSChaveNFSe} ({@code [0-9]{6}([0-9A-Z]{14})[0-9]{30}}),
-     * {@code TSIdPedRegEvt} ({@code PRE[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{33}}) e
-     * {@code TSIdEvento} ({@code EVT[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{36}}).
-     *
-     * <p>Os dois padrões de Id revelam o leiaute interno real da chave, que o
-     * {@code TSChaveNFSe} sozinho (só {@code maxLength}/pattern genérico) não deixa explícito:
-     * cLocEmi(7) + ambGer(1) = 8 dígitos, depois o tipo de inscrição federal (1=CPF / 2=CNPJ)
-     * seguido dos 14 caracteres da inscrição, e mais 27 dígitos até completar 50.
-     * Aqui: "3550308" + "1" + "2" + "12345678000195" + 27 dígitos.
+     * Chave de acesso numérica (anterior ao Release 3 da NT 009) de 50 caracteres: cLocEmi(7) +
+     * ambGer(1) + tipo de inscrição federal(1) + inscrição(14) + nNFSe(13) + AAMM(4) + 9 dígitos +
+     * DV(1). Satisfaz os padrões do leiaute 1.02 ({@code TSChaveNFSe}, {@code TSIdPedRegEvt},
+     * {@code TSIdEvento}) — os 4 caracteres alfanuméricos aceitam dígitos — e os da NT 004.
      */
     private static final String CH_NFSE = "35503081" + "2" + "12345678000195" + "1000000000001" + "2508" + "000012345" + "0";
 
-    private static final String PADRAO_ID_PED_REG_EVT = "PRE[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{33}";
-    private static final String PADRAO_ID_EVENTO = "EVT[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{36}";
+    /**
+     * Chave do Release 3 da NT 009 (leiaute 1.02): no lugar dos 9 dígitos antes do DV vêm a série
+     * da DPS(5) e um código alfanumérico aleatório(4).
+     */
+    private static final String CH_NFSE_ALFANUMERICA =
+        "35503081" + "2" + "12345678000195" + "1000000000001" + "2512" + "00001" + "A7K2" + "0";
+
+    private static final String PADRAO_CHAVE_NFSE = "[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]";
+    private static final String PADRAO_ID_PED_REG_EVT = "PRE[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9][0-9]{6}";
+    private static final String PADRAO_ID_EVENTO = "EVT[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]{10}";
 
     @Test
-    public void chaveDeTesteTemOs50CaracteresDoTSChaveNFSe() {
+    public void chavesDeTesteTemOs50CaracteresDoTSChaveNFSe() {
         assertEquals(50, CH_NFSE.length());
-        assertTrue(CH_NFSE.matches("[0-9]{6}([0-9A-Z]{14})[0-9]{30}"));
+        assertTrue(CH_NFSE.matches(PADRAO_CHAVE_NFSE));
+        assertEquals(50, CH_NFSE_ALFANUMERICA.length());
+        assertTrue(CH_NFSE_ALFANUMERICA.matches(PADRAO_CHAVE_NFSE));
+    }
+
+    @Test
+    public void versaoDoEventoEDoPedidoSegueOLeiaute() {
+        for (LeiauteNFSe leiaute : LeiauteNFSe.values()) {
+            Document documento = EventoNFSeXmlBuilder.montarCancelamento(
+                leiaute, "2", "12345678000195", CH_NFSE, "1", "Cancelamento por erro na emissao");
+
+            Element pedRegEvento = (Element) documento.getElementsByTagNameNS(NFSE_NAMESPACE, "pedRegEvento").item(0);
+            assertEquals(leiaute.getVersao(), documento.getDocumentElement().getAttribute("versao"));
+            assertEquals(leiaute.getVersao(), pedRegEvento.getAttribute("versao"));
+        }
+    }
+
+    /** Release 3 da NT 009: a chave da NFS-e passa a ter 4 caracteres alfanuméricos antes do DV. */
+    @Test
+    public void pedRegEventoComChaveAlfanumericaValidaNoLeiaute102() {
+        String pedRegEvento = EventoNFSeXmlBuilder.montarPedRegEvento(LeiauteNFSe.NT009,
+            "2", "12345678000195", CH_NFSE_ALFANUMERICA, EventoNFSeXmlBuilder.TIPO_EVENTO_CANCELAMENTO,
+            EventoNFSeXmlBuilder.agora(),
+            EventoNFSeXmlBuilder.fragmentoCancelamento("1", "Cancelamento por erro na emissao"));
+
+        ValidadorXsd.validar(pedRegEvento, LeiauteNFSe.NT009.getXsdPedRegEvento());
+    }
+
+    /** Os endpoints atuais de produção (NT 004) seguem com o pedido de evento 1.01. */
+    @Test
+    public void pedRegEventoDoLeiauteNT004ValidaContraASuaXsd() {
+        String pedRegEvento = EventoNFSeXmlBuilder.montarPedRegEvento(LeiauteNFSe.NT004,
+            "1", "12345678000195", CH_NFSE, EventoNFSeXmlBuilder.TIPO_EVENTO_CANCELAMENTO,
+            EventoNFSeXmlBuilder.agora(),
+            EventoNFSeXmlBuilder.fragmentoCancelamento("1", "Cancelamento por erro na emissao"));
+
+        ValidadorXsd.validar(pedRegEvento, LeiauteNFSe.NT004.getXsdPedRegEvento());
     }
 
     @Test
     public void montarCancelamentoGeraAEstruturaAninhadaDeQuatroNiveis() {
-        Document documento = EventoNFSeXmlBuilder.montarCancelamento("2", "12345678000195", CH_NFSE, "1", "Cancelamento por erro na emissao");
+        Document documento = EventoNFSeXmlBuilder.montarCancelamento(LeiauteNFSe.NT009, "2", "12345678000195", CH_NFSE, "1", "Cancelamento por erro na emissao");
 
         Element evento = documento.getDocumentElement();
         assertEquals("evento", evento.getLocalName());
         assertEquals(NFSE_NAMESPACE, evento.getNamespaceURI());
-        assertEquals("1.01", evento.getAttribute("versao"));
+        assertEquals("1.02", evento.getAttribute("versao"));
 
         Element infEvento = (Element) evento.getElementsByTagNameNS(NFSE_NAMESPACE, "infEvento").item(0);
         assertNotNull(infEvento);
@@ -55,7 +94,7 @@ public class EventoNFSeXmlBuilderTest {
         assertNotNull(pedRegEvento);
         assertEquals("o pedRegEvento é EMBUTIDO no infEvento, não é elemento de topo",
             infEvento, pedRegEvento.getParentNode());
-        assertEquals("1.01", pedRegEvento.getAttribute("versao"));
+        assertEquals("1.02", pedRegEvento.getAttribute("versao"));
 
         Element infPedReg = (Element) documento.getElementsByTagNameNS(NFSE_NAMESPACE, "infPedReg").item(0);
         assertNotNull(infPedReg);
@@ -68,7 +107,7 @@ public class EventoNFSeXmlBuilderTest {
 
     @Test
     public void montarCancelamentoPreencheOsCamposFixosDeInfEventoEInfPedReg() {
-        Document documento = EventoNFSeXmlBuilder.montarCancelamento("2", "12345678000195", CH_NFSE, "9", "Motivo generico de cancelamento");
+        Document documento = EventoNFSeXmlBuilder.montarCancelamento(LeiauteNFSe.NT009, "2", "12345678000195", CH_NFSE, "9", "Motivo generico de cancelamento");
 
         assertEquals("1.0.0", texto(documento, "verAplic"));
         assertEquals("2", texto(documento, "ambGer"));
@@ -81,7 +120,7 @@ public class EventoNFSeXmlBuilderTest {
 
     @Test
     public void e101101UsaOXDescFixoExatoDoXsdMaisCMotivoEXMotivo() {
-        Document documento = EventoNFSeXmlBuilder.montarCancelamento("2", "12345678000195", CH_NFSE, "2", "Servico nao foi prestado ao tomador");
+        Document documento = EventoNFSeXmlBuilder.montarCancelamento(LeiauteNFSe.NT009, "2", "12345678000195", CH_NFSE, "2", "Servico nao foi prestado ao tomador");
 
         assertEquals("Cancelamento de NFS-e", texto(documento, "xDesc"));
         assertEquals("2", texto(documento, "cMotivo"));
@@ -98,7 +137,7 @@ public class EventoNFSeXmlBuilderTest {
      */
     @Test
     public void idsSeguemOsPadroesEAsLarguraDosTiposDoXsd() {
-        Document documento = EventoNFSeXmlBuilder.montarCancelamento("2", "12345678000195", CH_NFSE, "1", "Cancelamento por erro na emissao");
+        Document documento = EventoNFSeXmlBuilder.montarCancelamento(LeiauteNFSe.NT009, "2", "12345678000195", CH_NFSE, "1", "Cancelamento por erro na emissao");
 
         String idPedReg = ((Element) documento.getElementsByTagNameNS(NFSE_NAMESPACE, "infPedReg").item(0)).getAttribute("Id");
         String idEvento = ((Element) documento.getElementsByTagNameNS(NFSE_NAMESPACE, "infEvento").item(0)).getAttribute("Id");
@@ -118,7 +157,7 @@ public class EventoNFSeXmlBuilderTest {
      */
     @Test
     public void dhProcEDhEventoSaoOMesmoInstanteNoFormatoTSDateTimeUTC() {
-        Document documento = EventoNFSeXmlBuilder.montarCancelamento("2", "12345678000195", CH_NFSE, "1", "Cancelamento por erro na emissao");
+        Document documento = EventoNFSeXmlBuilder.montarCancelamento(LeiauteNFSe.NT009, "2", "12345678000195", CH_NFSE, "1", "Cancelamento por erro na emissao");
 
         String dhProc = texto(documento, "dhProc");
         String dhEvento = texto(documento, "dhEvento");
@@ -136,7 +175,7 @@ public class EventoNFSeXmlBuilderTest {
      */
     @Test
     public void pedRegEventoIsoladoValidaContraOSeuProprioSchema() {
-        String pedRegEvento = EventoNFSeXmlBuilder.montarPedRegEvento(
+        String pedRegEvento = EventoNFSeXmlBuilder.montarPedRegEvento(LeiauteNFSe.NT009, 
             "2",
             "12345678000195",
             CH_NFSE,
@@ -145,7 +184,7 @@ public class EventoNFSeXmlBuilderTest {
             EventoNFSeXmlBuilder.fragmentoCancelamento("1", "Cancelamento por erro na emissao")
         );
 
-        ValidadorXsd.validar(pedRegEvento, "/schemas/nfse/pedRegEvento_v1.01.xsd");
+        ValidadorXsd.validar(pedRegEvento, LeiauteNFSe.NT009.getXsdPedRegEvento());
     }
 
     /**
@@ -157,10 +196,10 @@ public class EventoNFSeXmlBuilderTest {
     public void wrapperCompartilhadoAceitaOutroTipoDeEvento() {
         String fragmentoFicticio = "<e105102><xDesc>Cancelamento de NFS-e por Substituição</xDesc></e105102>";
 
-        String pedRegEvento = EventoNFSeXmlBuilder.montarPedRegEvento(
+        String pedRegEvento = EventoNFSeXmlBuilder.montarPedRegEvento(LeiauteNFSe.NT009, 
             "2", "12345678000195", CH_NFSE, "105102", EventoNFSeXmlBuilder.agora(), fragmentoFicticio
         );
-        Document documento = EventoNFSeXmlBuilder.envolverEmEvento(CH_NFSE, "105102", EventoNFSeXmlBuilder.agora(), pedRegEvento);
+        Document documento = EventoNFSeXmlBuilder.envolverEmEvento(LeiauteNFSe.NT009, CH_NFSE, "105102", EventoNFSeXmlBuilder.agora(), pedRegEvento);
 
         assertEquals("PRE" + CH_NFSE + "105102",
             ((Element) documento.getElementsByTagNameNS(NFSE_NAMESPACE, "infPedReg").item(0)).getAttribute("Id"));
@@ -221,7 +260,7 @@ public class EventoNFSeXmlBuilderTest {
      */
     @Test
     public void pedRegEventoDeSubstituicaoValidaContraOSeuProprioSchema() {
-        String pedRegEvento = EventoNFSeXmlBuilder.montarPedRegEvento(
+        String pedRegEvento = EventoNFSeXmlBuilder.montarPedRegEvento(LeiauteNFSe.NT009, 
             "2",
             "12345678000195",
             CH_NFSE,
@@ -230,13 +269,13 @@ public class EventoNFSeXmlBuilderTest {
             EventoNFSeXmlBuilder.fragmentoSubstituicao("01", "Substituicao por erro de enquadramento", CH_NFSE_SUBSTITUTA)
         );
 
-        ValidadorXsd.validar(pedRegEvento, "/schemas/nfse/pedRegEvento_v1.01.xsd");
+        ValidadorXsd.validar(pedRegEvento, LeiauteNFSe.NT009.getXsdPedRegEvento());
     }
 
     /** Mesmo caso, sem o {@code xMotivo} opcional — prova que o fragmento continua válido. */
     @Test
     public void pedRegEventoDeSubstituicaoSemXMotivoValidaContraOSeuProprioSchema() {
-        String pedRegEvento = EventoNFSeXmlBuilder.montarPedRegEvento(
+        String pedRegEvento = EventoNFSeXmlBuilder.montarPedRegEvento(LeiauteNFSe.NT009, 
             "2",
             "12345678000195",
             CH_NFSE,
@@ -245,7 +284,7 @@ public class EventoNFSeXmlBuilderTest {
             EventoNFSeXmlBuilder.fragmentoSubstituicao("99", null, CH_NFSE_SUBSTITUTA)
         );
 
-        ValidadorXsd.validar(pedRegEvento, "/schemas/nfse/pedRegEvento_v1.01.xsd");
+        ValidadorXsd.validar(pedRegEvento, LeiauteNFSe.NT009.getXsdPedRegEvento());
     }
 
     @Test
@@ -255,7 +294,7 @@ public class EventoNFSeXmlBuilderTest {
 
     @Test
     public void xMotivoComCaracteresEspeciaisEEscapado() {
-        Document documento = EventoNFSeXmlBuilder.montarCancelamento(
+        Document documento = EventoNFSeXmlBuilder.montarCancelamento(LeiauteNFSe.NT009, 
             "2", "12345678000195", CH_NFSE, "9", "Erro no campo <valor> & na descricao"
         );
 

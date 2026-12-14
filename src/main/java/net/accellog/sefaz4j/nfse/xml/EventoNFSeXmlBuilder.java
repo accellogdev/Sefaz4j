@@ -1,5 +1,6 @@
 package net.accellog.sefaz4j.nfse.xml;
 
+import net.accellog.sefaz4j.nfse.LeiauteNFSe;
 import org.w3c.dom.Document;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -25,9 +26,9 @@ import java.time.temporal.ChronoUnit;
  * </ul>
  *
  * <p><b>Por que o "PRE" não leva o nPedRegEvento:</b> o comentário de documentação do
- * {@code TSIdPedRegEvt} (tiposSimples_v1.01.xsd) diz "PRE" + chave + tipo do evento + nPedRegEvento,
+ * {@code TSIdPedRegEvt} (tiposSimples_v1.0X.xsd) diz "PRE" + chave + tipo do evento + nPedRegEvento,
  * mas o próprio tipo tem {@code maxLength="59"} e o pattern
- * {@code PRE[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{33}}, isto é, exatamente 56 caracteres depois do
+ * {@code PRE[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9][0-9]{6}} (1.02), isto é, exatamente 56 caracteres depois do
  * "PRE" — 50 (chave) + 6 (tipo) e nada mais. Com o nPedRegEvento o valor teria 62 caracteres e
  * estouraria o próprio {@code maxLength}. Já o {@code TSIdEvento} tem {@code maxLength="62"},
  * pattern com 59 caracteres depois do "EVT" (50 + 6 + 3) e um comentário que explicita as larguras
@@ -35,7 +36,7 @@ import java.time.temporal.ChronoUnit;
  * validador aplica, então ele manda sobre o comentário divergente do "PRE".</p>
  *
  * <p>O {@code pedRegEvento} é EMBUTIDO no {@code infEvento} (não é documento de topo), mas também é
- * declarado como elemento raiz próprio em {@code pedRegEvento_v1.01.xsd} — por isso
+ * declarado como elemento raiz próprio em {@code pedRegEvento_v1.0X.xsd} (o do leiaute) — por isso
  * {@link #montarPedRegEvento} devolve uma {@code String} autocontida (com o {@code xmlns} próprio),
  * validável isoladamente antes de ser embutida por {@link #envolverEmEvento}. Só o
  * {@code ds:Signature} do {@code evento} externo é obrigatório; o do {@code pedRegEvento} é
@@ -50,9 +51,6 @@ public final class EventoNFSeXmlBuilder {
 
     /** Sufixo numérico do elemento {@code e105102} (evento de cancelamento por substituição). */
     public static final String TIPO_EVENTO_SUBSTITUICAO = "105102";
-
-    /** {@code TVerNFSe} aceita só "1.00" ou "1.01"; esta biblioteca emite sempre a mais recente. */
-    private static final String VERSAO = "1.01";
 
     private static final String VER_APLIC = "1.0.0";
 
@@ -118,13 +116,14 @@ public final class EventoNFSeXmlBuilder {
 
     /**
      * Monta o {@code pedRegEvento} autocontido (com {@code xmlns} próprio), pronto tanto para ser
-     * validado isoladamente contra {@code pedRegEvento_v1.01.xsd} quanto para ser embutido, sem
+     * validado isoladamente contra {@code pedRegEvento_v1.0X.xsd} (o do leiaute) quanto para ser embutido, sem
      * alteração, por {@link #envolverEmEvento}.
      *
      * @param eventoEspecificoXmlFragmento fragmento já serializado do elemento do evento
      *                                     ({@code <e101101>...}, {@code <e105102>...} etc.)
      */
     public static String montarPedRegEvento(
+        LeiauteNFSe leiaute,
         String tpAmb,
         String cnpjAutor,
         String chNFSe,
@@ -132,7 +131,7 @@ public final class EventoNFSeXmlBuilder {
         String dhEvento,
         String eventoEspecificoXmlFragmento
     ) {
-        return "<pedRegEvento xmlns=\"" + NFSE_NAMESPACE + "\" versao=\"" + VERSAO + "\">" +
+        return "<pedRegEvento xmlns=\"" + NFSE_NAMESPACE + "\" versao=\"" + leiaute.getVersao() + "\">" +
             "<infPedReg Id=\"" + idPedRegEvento(chNFSe, tipoEvento) + "\">" +
             "<tpAmb>" + tpAmb + "</tpAmb>" +
             "<verAplic>" + VER_APLIC + "</verAplic>" +
@@ -148,15 +147,15 @@ public final class EventoNFSeXmlBuilder {
      * Envolve um {@code pedRegEvento} já montado (e, idealmente, já validado) na estrutura externa
      * {@code evento}/{@code infEvento}. O documento resultante ainda NÃO está assinado —
      * {@code TCEvento} exige {@code ds:Signature}, então ele só passa em
-     * {@code evento_v1.01.xsd} depois da assinatura do {@code infEvento}.
+     * {@code evento_v1.0X.xsd} depois da assinatura do {@code infEvento}.
      *
      * <p><b>NÃO é isto que {@code Sefaz4jNFSe.cancelar}/{@code cancelarPorSubstituicao}
      * transmitem</b> — ver {@link #parsearDocumento} para o porquê. Este método continua existindo
      * (e testado) porque a estrutura {@code evento}/{@code infEvento} em si é schema-válida, só não
      * é o que a SEFIN Nacional espera receber assinado nesta API.</p>
      */
-    public static Document envolverEmEvento(String chNFSe, String tipoEvento, String dhProc, String pedRegEventoXml) {
-        String xml = "<evento xmlns=\"" + NFSE_NAMESPACE + "\" versao=\"" + VERSAO + "\">" +
+    public static Document envolverEmEvento(LeiauteNFSe leiaute, String chNFSe, String tipoEvento, String dhProc, String pedRegEventoXml) {
+        String xml = "<evento xmlns=\"" + NFSE_NAMESPACE + "\" versao=\"" + leiaute.getVersao() + "\">" +
             "<infEvento Id=\"" + idEvento(chNFSe, tipoEvento) + "\">" +
             "<verAplic>" + VER_APLIC + "</verAplic>" +
             "<ambGer>" + AMB_GERADOR + "</ambGer>" +
@@ -200,12 +199,12 @@ public final class EventoNFSeXmlBuilder {
      * <p>{@code dhProc} e {@code dhEvento} recebem o MESMO instante: neste fluxo síncrono o pedido
      * do autor e o processamento são o mesmo momento.</p>
      */
-    public static Document montarCancelamento(String tpAmb, String cnpjAutor, String chNFSe, String cMotivo, String xMotivo) {
+    public static Document montarCancelamento(LeiauteNFSe leiaute, String tpAmb, String cnpjAutor, String chNFSe, String cMotivo, String xMotivo) {
         String agora = agora();
         String pedRegEvento = montarPedRegEvento(
-            tpAmb, cnpjAutor, chNFSe, TIPO_EVENTO_CANCELAMENTO, agora, fragmentoCancelamento(cMotivo, xMotivo)
+            leiaute, tpAmb, cnpjAutor, chNFSe, TIPO_EVENTO_CANCELAMENTO, agora, fragmentoCancelamento(cMotivo, xMotivo)
         );
-        return envolverEmEvento(chNFSe, TIPO_EVENTO_CANCELAMENTO, agora, pedRegEvento);
+        return envolverEmEvento(leiaute, chNFSe, TIPO_EVENTO_CANCELAMENTO, agora, pedRegEvento);
     }
 
     public static String idPedRegEvento(String chNFSe, String tipoEvento) {
