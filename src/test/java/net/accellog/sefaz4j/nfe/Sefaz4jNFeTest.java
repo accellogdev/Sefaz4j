@@ -201,6 +201,40 @@ public class Sefaz4jNFeTest {
         assertTrue(resultado.getXmlAutorizado().startsWith("<nfeProc"));
     }
 
+    // 120 "Autorizado o uso da NF-e, com alerta" (NT 2026.002, inicialmente só NFC-e): a nota é
+    // armazenada na SEFAZ e os alertas vêm no protNFe (cMsg/xMsg), sem nova transmissão. O ACBr
+    // aceita 100, 120 e 150 (CStatNFeAutorizada).
+    @Test
+    public void enviarXmlAssinadoAutorizadaComAlertaEhAutorizada() {
+        servidor.createContext("/autorizacao-com-alerta", exchange -> {
+            byte[] resposta = ("<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">" +
+                "<soap:Body><nfeResultMsg xmlns=\"http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4\">" +
+                "<retEnviNFe xmlns=\"http://www.portalfiscal.inf.br/nfe\" versao=\"4.00\">" +
+                "<cStat>104</cStat><xMotivo>Lote processado</xMotivo>" +
+                "<protNFe versao=\"4.00\"><infProt>" +
+                "<chNFe>35250812345678000195550010000001231123456789</chNFe>" +
+                "<cStat>120</cStat><xMotivo>Autorizado o uso da NF-e, com alerta</xMotivo>" +
+                "<nProt>135250000000001</nProt>" +
+                "<cMsg>1</cMsg><xMsg>Alerta de teste</xMsg>" +
+                "</infProt></protNFe>" +
+                "</retEnviNFe></nfeResultMsg></soap:Body></soap:Envelope>").getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, resposta.length);
+            exchange.getResponseBody().write(resposta);
+            exchange.close();
+        });
+        Sefaz4jConfig config = new Sefaz4jConfig(
+            UF.SP, Ambiente.PRODUCAO, pfxBytes, "teste123",
+            "https://localhost:" + servidor.getAddress().getPort() + "/autorizacao-com-alerta"
+        );
+
+        ResultadoEmissao resultado = Sefaz4jNFe.enviarXmlAssinado(config, xmlAssinadoValido());
+
+        assertTrue(resultado.isOk());
+        assertEquals("120", resultado.getCStat());
+        assertEquals("135250000000001", resultado.getNProt());
+        assertTrue(resultado.getXmlAutorizado().startsWith("<nfeProc"));
+    }
+
     // Prova do contrato de erro corrigido (finding #1 do review final):
     // ok=false deve significar SOMENTE "SEFAZ devolveu cStat != 100" — uma
     // falha técnica de validação de schema tem que se propagar como
