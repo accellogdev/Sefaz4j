@@ -293,6 +293,48 @@ public class Sefaz4jNFeTest {
         Sefaz4jNFe.enviarXmlAssinado(config, xmlAssinadoValido());
     }
 
+    // Esgotar o polling é incerteza: a NF-e pode ter sido autorizada. A exceção leva o XML assinado
+    // transmitido, para o chamador guardar e anexar depois o protocolo de uma consulta (#52346).
+    @Test
+    public void comunicacaoExceptionDaEmissaoLevaOXmlAssinadoTransmitido() {
+        servidor.createContext("/autorizacao-103", exchange -> {
+            byte[] resposta = ("<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">" +
+                "<soap:Body><nfeResultMsg xmlns=\"http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4\">" +
+                "<retEnviNFe xmlns=\"http://www.portalfiscal.inf.br/nfe\" versao=\"4.00\">" +
+                "<cStat>103</cStat><xMotivo>Lote recebido com sucesso</xMotivo>" +
+                "<infRec><nRec>123456789012345</nRec></infRec>" +
+                "</retEnviNFe></nfeResultMsg></soap:Body></soap:Envelope>").getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, resposta.length);
+            exchange.getResponseBody().write(resposta);
+            exchange.close();
+        });
+        servidor.createContext("/retautorizacao-103", exchange -> {
+            byte[] resposta = ("<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">" +
+                "<soap:Body><nfeResultMsg xmlns=\"http://www.portalfiscal.inf.br/nfe/wsdl/NFeRetAutorizacao4\">" +
+                "<retConsReciNFe xmlns=\"http://www.portalfiscal.inf.br/nfe\" versao=\"4.00\">" +
+                "<cStat>103</cStat><xMotivo>Lote ainda em processamento</xMotivo>" +
+                "</retConsReciNFe></nfeResultMsg></soap:Body></soap:Envelope>").getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, resposta.length);
+            exchange.getResponseBody().write(resposta);
+            exchange.close();
+        });
+        Sefaz4jConfig config = new Sefaz4jConfig(
+            UF.SP, Ambiente.PRODUCAO, pfxBytes, "teste123",
+            "https://localhost:" + servidor.getAddress().getPort() + "/autorizacao-103"
+        );
+        config.setUrlRetAutorizacaoOverride("https://localhost:" + servidor.getAddress().getPort() + "/retautorizacao-103");
+        config.setMaxTentativasPolling(2);
+        config.setIntervaloPolling(Duration.ofMillis(1));
+
+        String xml = xmlAssinadoValido();
+        try {
+            Sefaz4jNFe.enviarXmlAssinado(config, xml);
+            org.junit.Assert.fail("esperava ComunicacaoException");
+        } catch (ComunicacaoException e) {
+            assertEquals(xml, e.getXmlEnviado());
+        }
+    }
+
     // Prova do finding #8 do review final: enviar um TNFe cujo ide.tpAmb
     // não corresponde ao Ambiente configurado deve falhar cedo e
     // explicitamente, antes de montar/assinar/enviar nada — evita o
