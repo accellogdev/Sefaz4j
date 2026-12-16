@@ -10,6 +10,7 @@ import net.accellog.sefaz4j.validacao.ValidadorXsd;
 import net.accellog.sefaz4j.nfe.webservice.ReciboPoller;
 import net.accellog.sefaz4j.nfe.webservice.SoapEnvelopeBuilder;
 import net.accellog.sefaz4j.webservice.ComunicacaoException;
+import net.accellog.sefaz4j.webservice.DocumentoComProtocolo;
 import net.accellog.sefaz4j.webservice.RespostaSefaz;
 import net.accellog.sefaz4j.webservice.RespostaSefazParser;
 import net.accellog.sefaz4j.webservice.SefazHttpClient;
@@ -81,7 +82,12 @@ public final class Sefaz4jNFe {
 
         String xmlAssinado = serializarDocumento(documento);
 
-        return enviarEProcessar(config, xmlAssinado);
+        try {
+            return enviarEProcessar(config, xmlAssinado);
+        } catch (ComunicacaoException e) {
+            // a SEFAZ pode ter recebido e autorizado: o XML assinado é o que a consulta completa depois
+            throw e.comXmlEnviado(xmlAssinado);
+        }
     }
 
     private static void verificarTpAmbCompativel(Sefaz4jConfig config, TNFe nfe) {
@@ -122,7 +128,21 @@ public final class Sefaz4jNFe {
     }
 
     public static ResultadoEmissao enviarXmlAssinado(Sefaz4jConfig config, String xmlAssinado) {
-        return enviarEProcessar(config, xmlAssinado);
+        try {
+            return enviarEProcessar(config, xmlAssinado);
+        } catch (ComunicacaoException e) {
+            // a SEFAZ pode ter recebido e autorizado: o XML assinado é o que a consulta completa depois
+            throw e.comXmlEnviado(xmlAssinado);
+        }
+    }
+
+    /**
+     * nfeProc a partir do XML com o NFe assinado (ele mesmo ou um nfeProc anterior) e do protocolo de
+     * {@link #consultarSituacao} -- o que o ACBr faz ao consultar com o documento carregado. Devolve
+     * {@code null} se o XML não tem o NFe assinado ou se a chave/o digVal não conferem.
+     */
+    public static String montarNfeProc(String xmlComDocumento, String protocoloXml) {
+        return DocumentoComProtocolo.montar(xmlComDocumento, protocoloXml, "NFe", "chNFe", "nfeProc", "4.00", NFE_NAMESPACE);
     }
 
     public static ResultadoConsulta consultarSituacao(Sefaz4jConfig config, String chaveAcesso) {
@@ -531,8 +551,9 @@ public final class Sefaz4jNFe {
         // um cancelamento/CC-e futuro sobre esta mesma NFe.
         String nProtFinal = protocoloXml != null ? extrairTextoDoElemento(protocoloXml, "nProt") : null;
 
-        // 150 = "autorização fora de prazo" -- autorizada com protocolo, como no ACBr.
-        boolean autorizado = "100".equals(cStatFinal) || "150".equals(cStatFinal);
+        // 150 = "autorização fora de prazo" e 120 = "autorizado com alerta" (NT 2026.002, alertas
+        // em cMsg/xMsg do protNFe) -- autorizadas com protocolo, como no ACBr (CStatNFeAutorizada).
+        boolean autorizado = "100".equals(cStatFinal) || "120".equals(cStatFinal) || "150".equals(cStatFinal);
         // xmlAutorizado precisa ser um único documento XML bem-formado
         // ("pronto para persistência/DANFE"), não a concatenação crua de
         // dois elementos-raiz irmãos (NFe + protNFe) — por isso, quando há

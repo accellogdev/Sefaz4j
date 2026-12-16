@@ -12,6 +12,7 @@ import net.accellog.sefaz4j.mdfe.xml.EventoMDFeXmlBuilder;
 import net.accellog.sefaz4j.mdfe.xml.MDFeXmlBuilder;
 import net.accellog.sefaz4j.validacao.ValidadorXsd;
 import net.accellog.sefaz4j.webservice.ComunicacaoException;
+import net.accellog.sefaz4j.webservice.DocumentoComProtocolo;
 import net.accellog.sefaz4j.webservice.GzipBase64;
 import net.accellog.sefaz4j.webservice.RespostaSefaz;
 import net.accellog.sefaz4j.webservice.RespostaSefazParser;
@@ -86,11 +87,30 @@ public final class Sefaz4jMDFe {
 
         String xmlAssinado = serializarDocumento(documento);
 
-        return enviarEProcessar(config, xmlAssinado);
+        try {
+            return enviarEProcessar(config, xmlAssinado);
+        } catch (ComunicacaoException e) {
+            // a SEFAZ pode ter recebido e autorizado: o XML assinado é o que a consulta completa depois
+            throw e.comXmlEnviado(xmlAssinado);
+        }
     }
 
     public static ResultadoEmissao enviarXmlAssinado(Sefaz4jConfig config, String xmlAssinado) {
-        return enviarEProcessar(config, xmlAssinado);
+        try {
+            return enviarEProcessar(config, xmlAssinado);
+        } catch (ComunicacaoException e) {
+            // a SEFAZ pode ter recebido e autorizado: o XML assinado é o que a consulta completa depois
+            throw e.comXmlEnviado(xmlAssinado);
+        }
+    }
+
+    /**
+     * mdfeProc a partir do XML com o MDF-e assinado (ele mesmo ou um mdfeProc anterior) e do protocolo de
+     * {@link #consultarSituacao} -- o que o ACBr faz ao consultar com o documento carregado. Devolve
+     * {@code null} se o XML não tem o MDF-e assinado ou se a chave/o digVal não conferem.
+     */
+    public static String montarMdfeProc(String xmlComDocumento, String protocoloXml) {
+        return DocumentoComProtocolo.montar(xmlComDocumento, protocoloXml, "MDFe", "chMDFe", "mdfeProc", MDFE_VERSAO, MDFE_NAMESPACE);
     }
 
     public static ResultadoConsulta consultarSituacao(Sefaz4jConfig config, String chaveAcesso) {

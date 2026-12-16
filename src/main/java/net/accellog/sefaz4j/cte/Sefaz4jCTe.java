@@ -10,6 +10,8 @@ import net.accellog.sefaz4j.cte.xml.CTeXmlBuilder;
 import net.accellog.sefaz4j.cte.xml.EventoCTeXmlBuilder;
 import net.accellog.sefaz4j.endpoints.EndpointResolver;
 import net.accellog.sefaz4j.validacao.ValidadorXsd;
+import net.accellog.sefaz4j.webservice.ComunicacaoException;
+import net.accellog.sefaz4j.webservice.DocumentoComProtocolo;
 import net.accellog.sefaz4j.webservice.GzipBase64;
 import net.accellog.sefaz4j.webservice.RespostaSefaz;
 import net.accellog.sefaz4j.webservice.RespostaSefazParser;
@@ -87,11 +89,30 @@ public final class Sefaz4jCTe {
 
         String xmlAssinado = serializarDocumento(documento);
 
-        return enviarEProcessar(config, xmlAssinado);
+        try {
+            return enviarEProcessar(config, xmlAssinado);
+        } catch (ComunicacaoException e) {
+            // a SEFAZ pode ter recebido e autorizado: o XML assinado é o que a consulta completa depois
+            throw e.comXmlEnviado(xmlAssinado);
+        }
     }
 
     public static ResultadoEmissao enviarXmlAssinado(Sefaz4jConfig config, String xmlAssinado) {
-        return enviarEProcessar(config, xmlAssinado);
+        try {
+            return enviarEProcessar(config, xmlAssinado);
+        } catch (ComunicacaoException e) {
+            // a SEFAZ pode ter recebido e autorizado: o XML assinado é o que a consulta completa depois
+            throw e.comXmlEnviado(xmlAssinado);
+        }
+    }
+
+    /**
+     * cteProc a partir do XML com o CT-e assinado (ele mesmo ou um cteProc anterior) e do protocolo de
+     * {@link #consultarSituacao} -- o que o ACBr faz ao consultar com o documento carregado. Devolve
+     * {@code null} se o XML não tem o CT-e assinado ou se a chave/o digVal não conferem.
+     */
+    public static String montarCteProc(String xmlComDocumento, String protocoloXml) {
+        return DocumentoComProtocolo.montar(xmlComDocumento, protocoloXml, "CTe", "chCTe", "cteProc", "4.00", CTE_NAMESPACE);
     }
 
     public static ResultadoConsulta consultarSituacao(Sefaz4jConfig config, String chaveAcesso) {
