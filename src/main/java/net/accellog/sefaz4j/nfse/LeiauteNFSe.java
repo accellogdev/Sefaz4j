@@ -11,21 +11,20 @@ import net.accellog.sefaz4j.endpoints.Ambiente;
  * rebaixando o DOM da DPS antes da assinatura ({@code DpsLeiauteNT004}). Mesmo papel do
  * {@code ProVersaoNT}/{@code HomVersaoNT} do {@code ACBrNFSeXServicos.ini}.</p>
  *
- * <p>A produção não vira por data: a NT 009 entrou em produção como leiaute "versão 1.02" em endpoints
- * novos do Sefin/ADN ({@code /v2}), e os endpoints atuais ({@code Sefaz4jNFSe.URL_PRODUCAO}) seguem só com
- * a NT 004 durante a convivência (gov.br/nfse, notícias de 04 e 08/12/2026; o ACBr r49674 também mantém
- * {@code ProVersaoNT=0}). Mandar a NT 009 para eles é E1235. A produção restrita só aceita a 1.02 desde
- * 07/12/2026 (com 1.01, também E1235).</p>
+ * <p>A NT 009 entrou em produção como leiaute "versão 1.02" nos endpoints novos do Sefin ({@code /v2},
+ * gov.br/nfse, notícias de 04 e 08/12/2026), e é o leiaute padrão nos dois ambientes desde que o ACBr
+ * (r49900, 21/12/2026) virou a produção ({@code ProVersaoNT=009.1.02}). Os endpoints antigos de
+ * produção ({@code /sefinnacional}) seguem só com a NT 004 durante a convivência, sem data de fim
+ * (adequação recomendada até 01/01/2027): {@code Sefaz4jNFSe} escolhe a URL de produção pelo leiaute, então
+ * {@link Sefaz4jConfig#setLeiaute}({@link #NT004}) ainda emite por eles. A NT 009 nos endpoints antigos, ou
+ * a 1.01 na produção restrita (só 1.02 desde 07/12/2026), é E1235.</p>
  */
 public enum LeiauteNFSe {
 
-    /** NT 004 v2.0: o que os endpoints atuais de produção aceitam. */
+    /** NT 004 v2.0: o que os endpoints antigos de produção ({@code /sefinnacional}) aceitam. Só por override. */
     NT004("/schemas/nfse/nt004/DPS_v1.01.xsd", "/schemas/nfse/nt004/pedRegEvento_v1.01.xsd", "1.01"),
 
-    /**
-     * NT 009 versão 1.02 (Release 3): produção restrita desde 07/12/2026. Em produção só com
-     * {@link Sefaz4jConfig#setLeiaute} explícito — os endpoints {@code /v2} ainda não estão no Sefaz4j.
-     */
+    /** NT 009 versão 1.02 (Release 3): produção restrita desde 07/12/2026 e produção nos endpoints {@code /v2}. */
     NT009("/schemas/nfse/DPS_v1.02.xsd", "/schemas/nfse/pedRegEvento_v1.02.xsd", "1.02");
 
     private final String xsdRaiz;
@@ -52,8 +51,8 @@ public enum LeiauteNFSe {
         return versao;
     }
 
-    /** Leiaute que os endpoints do SEFIN Nacional usados pelo Sefaz4j aceitam no ambiente. */
+    /** Leiaute padrão do ambiente: NT 009 nos dois (produção pelos endpoints {@code /v2}). */
     public static LeiauteNFSe vigente(Ambiente ambiente) {
-        return ambiente == Ambiente.PRODUCAO ? NT004 : NT009;
+        return NT009;
     }
 }

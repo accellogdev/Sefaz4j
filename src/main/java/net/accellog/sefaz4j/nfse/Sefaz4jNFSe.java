@@ -56,13 +56,19 @@ public final class Sefaz4jNFSe {
     // cancelarPorSubstituicao), que usa RSA-SHA1/SHA1 — ver ALGORITMO_ASSINATURA_EVENTO acima.
     private static final String ALGORITMO_ASSINATURA = XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA256;
     private static final String ALGORITMO_DIGEST = MessageDigestAlgorithm.ALGO_ID_DIGEST_SHA256;
-    private static final String URL_PRODUCAO = "https://sefin.nfse.gov.br/sefinnacional/nfse";
+    // Produção: a NT 009 (leiaute 1.02) só existe nos endpoints /v2; os endpoints antigos
+    // (/sefinnacional) seguem só com a NT 004 durante a convivência, por isso a URL de produção
+    // depende do leiaute (ACBr r49900: Pro* = https://sefin.nfse.gov.br/v2, ProVersaoNT=009.1.02).
+    // A produção restrita não tem /v2: a mesma URL já aceita só a 1.02 desde 07/12/2026.
+    private static final String URL_PRODUCAO = "https://sefin.nfse.gov.br/v2/nfse";
+    private static final String URL_PRODUCAO_NT004 = "https://sefin.nfse.gov.br/sefinnacional/nfse";
     private static final String URL_HOMOLOGACAO = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse";
     // API DPS (Manual dos Contribuintes - Sistema Nacional NFS-e, seção 1.4): GET /dps/{id}
     // recupera a chaveAcesso de 50 posições da NFS-e a partir do Id de 42 dígitos da DPS. É um
     // recurso irmão de /nfse, não um sub-recurso dele -- daí a base própria em vez de reaproveitar
     // URL_PRODUCAO/URL_HOMOLOGACAO.
-    private static final String URL_DPS_PRODUCAO = "https://sefin.nfse.gov.br/sefinnacional/dps";
+    private static final String URL_DPS_PRODUCAO = "https://sefin.nfse.gov.br/v2/dps";
+    private static final String URL_DPS_PRODUCAO_NT004 = "https://sefin.nfse.gov.br/sefinnacional/dps";
     private static final String URL_DPS_HOMOLOGACAO = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional/dps";
     // Portal de Consulta Pública do SEFIN Nacional -- usado como "link de autenticidade" no
     // DANFSe (texto + QR code). Diferente da URL de transmissão acima (sefin.*), é um domínio
@@ -365,10 +371,11 @@ public final class Sefaz4jNFSe {
         }
     }
 
-    private static String baseUrlDps(Sefaz4jConfig config) {
-        return config.getAmbiente() == net.accellog.sefaz4j.endpoints.Ambiente.PRODUCAO
-            ? URL_DPS_PRODUCAO
-            : URL_DPS_HOMOLOGACAO;
+    static String baseUrlDps(Sefaz4jConfig config) {
+        if (config.getAmbiente() != net.accellog.sefaz4j.endpoints.Ambiente.PRODUCAO) {
+            return URL_DPS_HOMOLOGACAO;
+        }
+        return config.getLeiaute() == LeiauteNFSe.NT004 ? URL_DPS_PRODUCAO_NT004 : URL_DPS_PRODUCAO;
     }
 
     private static Document montarDocumento(TCDPS dps) {
@@ -417,8 +424,12 @@ public final class Sefaz4jNFSe {
         return new ResultadoEmissao(CSTAT_SUCESSO.contains(cStat), cStat, DESCRICAO_CSTAT_SUCESSO.get(cStat), resposta.getChaveAcesso(), resposta.getXmlDescomprimido());
     }
 
+    /** Base de emissão, consulta e eventos: em produção, {@code /v2} na NT 009 e o endpoint antigo na NT 004. */
     static String baseUrlEmissao(Sefaz4jConfig config) {
-        return config.getAmbiente() == net.accellog.sefaz4j.endpoints.Ambiente.PRODUCAO ? URL_PRODUCAO : URL_HOMOLOGACAO;
+        if (config.getAmbiente() != net.accellog.sefaz4j.endpoints.Ambiente.PRODUCAO) {
+            return URL_HOMOLOGACAO;
+        }
+        return config.getLeiaute() == LeiauteNFSe.NT004 ? URL_PRODUCAO_NT004 : URL_PRODUCAO;
     }
 
     /**
