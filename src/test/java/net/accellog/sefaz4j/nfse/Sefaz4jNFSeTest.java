@@ -608,14 +608,40 @@ public class Sefaz4jNFSeTest {
         assertTrue(xmlEnviado, xmlEnviado.contains("versao=\"1.02\""));
     }
 
-    /** Os endpoints atuais de produção seguem na NT 004: pedido de evento 1.01. */
+    /** Produção usa a NT 009 (endpoints /v2): pedido de evento 1.02. */
     @Test
-    public void cancelarEmProducaoUsaOPedidoDeEventoDaNT004() throws Exception {
+    public void cancelarEmProducaoUsaOPedidoDeEventoDaNT009() throws Exception {
         String xmlEnviado = cancelarCapturando(new Sefaz4jConfig(Ambiente.PRODUCAO, pfxBytes, "teste123"),
-            "/nfse-cancelar-nt004", CHAVE_ACESSO_EVENTO);
+            "/nfse-cancelar-producao", CHAVE_ACESSO_EVENTO);
+
+        assertTrue(xmlEnviado, xmlEnviado.contains("versao=\"1.02\""));
+        assertTrue(xmlEnviado, xmlEnviado.contains("<tpAmb>1</tpAmb>"));
+    }
+
+    /** Com a NT 004 fixada, produção ainda vai aos endpoints antigos: pedido de evento 1.01. */
+    @Test
+    public void cancelarEmProducaoNaNT004UsaOPedidoDeEvento101() throws Exception {
+        String xmlEnviado = cancelarCapturando(new Sefaz4jConfig(Ambiente.PRODUCAO, pfxBytes, "teste123")
+            .setLeiaute(LeiauteNFSe.NT004), "/nfse-cancelar-nt004", CHAVE_ACESSO_EVENTO);
 
         assertTrue(xmlEnviado, xmlEnviado.contains("versao=\"1.01\""));
         assertTrue(xmlEnviado, xmlEnviado.contains("<tpAmb>1</tpAmb>"));
+    }
+
+    /** Produção: /v2 na NT 009 (ACBr r49900) e /sefinnacional só na NT 004; produção restrita sem /v2. */
+    @Test
+    public void urlsDeProducaoDependemDoLeiaute() {
+        Sefaz4jConfig producao = new Sefaz4jConfig(Ambiente.PRODUCAO, pfxBytes, "teste123");
+        assertEquals("https://sefin.nfse.gov.br/v2/nfse", Sefaz4jNFSe.baseUrlEmissao(producao));
+        assertEquals("https://sefin.nfse.gov.br/v2/dps", Sefaz4jNFSe.baseUrlDps(producao));
+
+        producao.setLeiaute(LeiauteNFSe.NT004);
+        assertEquals("https://sefin.nfse.gov.br/sefinnacional/nfse", Sefaz4jNFSe.baseUrlEmissao(producao));
+        assertEquals("https://sefin.nfse.gov.br/sefinnacional/dps", Sefaz4jNFSe.baseUrlDps(producao));
+
+        Sefaz4jConfig homologacao = new Sefaz4jConfig(Ambiente.HOMOLOGACAO, pfxBytes, "teste123");
+        assertEquals("https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse", Sefaz4jNFSe.baseUrlEmissao(homologacao));
+        assertEquals("https://sefin.producaorestrita.nfse.gov.br/SefinNacional/dps", Sefaz4jNFSe.baseUrlDps(homologacao));
     }
 
     private String cancelarCapturando(Sefaz4jConfig config, String caminho, String chave) throws Exception {

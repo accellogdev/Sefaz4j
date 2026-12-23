@@ -8,8 +8,8 @@ import static org.junit.Assert.assertEquals;
 public class LeiauteNFSeTest {
 
     @Test
-    public void producaoFicaNaNT004PorqueANT009VaiParaEndpointsNovos() {
-        assertEquals(LeiauteNFSe.NT004, LeiauteNFSe.vigente(Ambiente.PRODUCAO));
+    public void producaoUsaNT009NosEndpointsV2() {
+        assertEquals(LeiauteNFSe.NT009, LeiauteNFSe.vigente(Ambiente.PRODUCAO));
     }
 
     @Test
